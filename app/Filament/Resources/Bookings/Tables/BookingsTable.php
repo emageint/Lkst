@@ -37,9 +37,10 @@ class BookingsTable
                     ->searchable(['title'])
                     ->sortable(),
 
-                TextColumn::make('customer.full_name')
-                    ->label('Customer Name')
-                    ->searchable([ 'first_name', 'last_name' ])
+                TextColumn::make('customer.company_name')
+                    ->label('Company Name')
+                    ->getStateUsing(fn ($record) => $record->customer?->company_name ?: $record->customer?->full_name)
+                    ->searchable([ 'company_name', 'first_name', 'last_name' ])
                     ->sortable(),
 
                 TextColumn::make('instructor.full_name')
@@ -64,6 +65,15 @@ class BookingsTable
                         'training_location_city',
                         'training_location_postcode',
                     ])
+                    ->wrap(),
+
+                TextColumn::make('site_contact_name')
+                    ->label('Site Contact')
+                    ->getStateUsing(fn($record) => $record->location_lkst_yard
+                        ? '-'
+                        : trim(($record->site_contact_name ?? '') . ' ' . ($record->site_contact_number ? '(' . $record->site_contact_number . ')' : ''))
+                    )
+                    ->searchable([ 'site_contact_name', 'site_contact_number' ])
                     ->wrap(),
                 TextColumn::make('delegates_count')
                     ->label('Delegates')

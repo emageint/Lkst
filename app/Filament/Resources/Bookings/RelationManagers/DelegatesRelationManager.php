@@ -50,6 +50,10 @@ class DelegatesRelationManager extends RelationManager
                 TextColumn::make('email')
                     ->label('Email')
                     ->searchable(),
+                TextColumn::make('registration_number')
+                    ->label('Reg Number')
+                    ->sortable()
+                    ->searchable(),
             ])
             ->headerActions([
 
