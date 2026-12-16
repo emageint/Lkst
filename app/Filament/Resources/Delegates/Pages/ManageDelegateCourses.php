@@ -15,6 +15,7 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Resources\Pages\ManageRelatedRecords;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -41,6 +42,13 @@ class ManageDelegateCourses extends ManageRelatedRecords
                     ->closeOnDateSelection()
                     ->displayFormat('d/m/Y')
                     ->required(),
+
+                ToggleButtons::make('result')
+                    ->label('Result')
+                    ->options([ 'pass' => 'PASS', 'fail' => 'FAIL' ])
+                    ->colors([ 'pass' => 'success', 'fail' => 'danger' ])
+                    ->icons([ 'pass' => 'heroicon-o-check-circle', 'fail' => 'heroicon-o-x-circle' ])
+                    ->inline(),
 
                 FileUpload::make('certificate_path')
                     ->label('Attach Certificate')
@@ -75,11 +83,25 @@ class ManageDelegateCourses extends ManageRelatedRecords
                 TextColumn::make('pivot.date_completed')
                     ->label('Date Completed')
                     ->formatStateUsing(fn($state) => $state ? Carbon::parse($state)->format('d/m/Y') : '-'),
+                TextColumn::make('pivot.result')
+                    ->label('Result')
+                    ->badge()
+                    ->formatStateUsing(fn($state) => match ($state) {
+                        'pass' => 'PASS',
+                        'fail' => 'FAIL',
+                        default => '-',
+                    })
+                    ->color(fn($state) => match ($state) {
+                        'pass' => 'success',
+                        'fail' => 'danger',
+                        default => 'gray',
+                    }),
                 TextColumn::make('expiry_date')
                     ->label('Expiry Date')
                     ->state(function ($record) {
                         $completed = $record->pivot?->date_completed;
                         $months = (int)($record->validity_period ?? 0);
+                        if ($record->pivot?->result === 'fail') return null;
                         if (!$completed || $months <= 0) return null;
                         return Carbon::parse($completed)->addMonths($months)->format('d/m/Y');
                     }),
@@ -88,13 +110,13 @@ class ManageDelegateCourses extends ManageRelatedRecords
                     ->state(function ($record) {
                         $completed = $record->pivot?->date_completed;
                         $months = (int)($record->validity_period ?? 0);
-                        return CourseStatus::fromDates($completed, $months)->label();
+                        return CourseStatus::fromDates($completed, $months, $record->pivot?->result)->label();
                     })
                     ->badge()
                     ->color(function ($record): string {
                         $completed = $record->pivot?->date_completed;
                         $months = (int)($record->validity_period ?? 0);
-                        return CourseStatus::fromDates($completed, $months)->color();
+                        return CourseStatus::fromDates($completed, $months, $record->pivot?->result)->color();
                     }),
                 IconColumn::make('pivot.certificate_path')
                     ->label('Certificate')
@@ -142,6 +164,14 @@ class ManageDelegateCourses extends ManageRelatedRecords
                             ->closeOnDateSelection()
                             ->displayFormat('d/m/Y')
                             ->required(),
+
+                        ToggleButtons::make('result')
+                            ->label('Result')
+                            ->options([ 'pass' => 'PASS', 'fail' => 'FAIL' ])
+                            ->colors([ 'pass' => 'success', 'fail' => 'danger' ])
+                            ->icons([ 'pass' => 'heroicon-o-check-circle', 'fail' => 'heroicon-o-x-circle' ])
+                            ->inline()
+                            ->default('pass'),
 
                         FileUpload::make('certificate_path')
                             ->label('Attach Certificate')

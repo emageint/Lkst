@@ -10,6 +10,7 @@ enum CourseStatus: string
     case DueSoon = 'due_soon';
     case Expired = 'expired';
     case NA = 'na';
+    case Failed = 'failed';
 
     public function label(): string
     {
@@ -18,6 +19,7 @@ enum CourseStatus: string
             self::DueSoon => 'Due Soon',
             self::Expired => 'Expired',
             self::NA => 'N/A',
+            self::Failed => 'Failed',
         };
     }
 
@@ -28,11 +30,16 @@ enum CourseStatus: string
             self::DueSoon => 'warning',
             self::Expired => 'danger',
             self::NA => 'gray',
+            self::Failed => 'danger',
         };
     }
 
-    public static function fromDates(?string $dateCompleted, ?int $validityMonths): self
+    public static function fromDates(?string $dateCompleted, ?int $validityMonths, ?string $result = null): self
     {
+        if ($result === 'fail') {
+            return self::Failed;
+        }
+
         if (!$dateCompleted || ($validityMonths ?? 0) <= 0) {
             return self::NA;
         }

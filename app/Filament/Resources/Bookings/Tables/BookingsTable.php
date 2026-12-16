@@ -5,6 +5,8 @@ namespace App\Filament\Resources\Bookings\Tables;
 use App\Enums\BookingStatus;
 use App\Enums\CourseStatus;
 use App\Mail\BookingUpdateMail;
+use App\Models\Booking;
+use App\Models\CourseUser;
 use App\Services\BookingScheduleService;
 use Carbon\Carbon;
 use Filament\Actions\Action;
@@ -13,11 +15,15 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
 
@@ -110,21 +116,104 @@ class BookingsTable
                 Action::make('complete')
                     ->iconButton()
                     ->modalHeading('Complete Booking')
-                    ->modalDescription('Please enter the reference number for the booking.')
+                    ->modalDescription('Enter the reference number and mark each delegate as PASS or FAIL.')
+                    ->modalWidth('2xl')
                     ->label('Complete Booking')
                     ->icon('heroicon-o-check-circle')
                     ->visible(fn($record) => $record->status === BookingStatus::Confirmed)
+                    ->fillForm(fn(Booking $record) => [
+                        'ref_number' => $record->ref_number,
+                        'delegates' => $record->delegates
+                            ->sortBy('first_name')
+                            ->map(fn($delegate) => [
+                                'user_id' => $delegate->id,
+                                'name' => $delegate->full_name,
+                                'result' => null,
+                            ])
+                            ->values()
+                            ->all(),
+                    ])
                     ->schema([
                         TextInput::make('ref_number')
                             ->label('Ref Number')
                             ->required()
                             ->maxLength(255),
+
+                        Repeater::make('delegates')
+                            ->label('Delegates')
+                            ->schema([
+                                Hidden::make('user_id'),
+                                TextInput::make('name')
+                                    ->label('Delegate')
+                                    ->disabled()
+                                    ->dehydrated(false),
+                                ToggleButtons::make('result')
+                                    ->label('Result')
+                                    ->options([ 'pass' => 'PASS', 'fail' => 'FAIL' ])
+                                    ->colors([ 'pass' => 'success', 'fail' => 'danger' ])
+                                    ->icons([ 'pass' => 'heroicon-o-check-circle', 'fail' => 'heroicon-o-x-circle' ])
+                                    ->inline()
+                                    ->required(),
+                            ])
+                            ->columns(2)
+                            ->addable(false)
+                            ->deletable(false)
+                            ->reorderable(false)
+                            ->visible(fn(Booking $record) => $record->booking_mode !== 'misc'
+                                && $record->course_id
+                                && $record->delegates()->exists()
+                            ),
                     ])
-                    ->action(function ($record, array $data): void {
+                    ->action(function (Booking $record, array $data): void {
                         $record->update([
                             'status' => BookingStatus::Completed,
                             'ref_number' => $data['ref_number'],
                         ]);
+
+                        if ($record->booking_mode === 'misc' || !$record->course_id) {
+                            return;
+                        }
+
+                        $dateCompleted = ($record->end ?? $record->start ?? Carbon::now())->toDateString();
+                        $noteDate = Carbon::parse($dateCompleted)->format('d/m/Y');
+                        $delegateIds = $record->delegates()->pluck('users.id')->map(fn($id) => (int) $id)->all();
+
+                        DB::transaction(function () use ($record, $data, $dateCompleted, $noteDate, $delegateIds) {
+                            foreach ($data['delegates'] ?? [] as $row) {
+                                $userId = (int) ($row['user_id'] ?? 0);
+                                $result = $row['result'] ?? null;
+
+                                if (!in_array($userId, $delegateIds, true) || !in_array($result, [ 'pass', 'fail' ], true)) {
+                                    continue;
+                                }
+
+                                $existing = CourseUser::query()
+                                    ->where('course_id', $record->course_id)
+                                    ->where('user_id', $userId)
+                                    ->first();
+
+                                $note = 'Booking ref ' . $data['ref_number'] . ': ' . strtoupper($result) . ' on ' . $noteDate;
+                                $notes = trim(($existing?->notes ? $existing->notes . "\n" : '') . $note);
+
+                                // A failed attempt must not overwrite an existing passed qualification:
+                                // keep its dates/certificate and only log the attempt in the notes.
+                                if ($result === 'fail' && $existing && $existing->result !== 'fail') {
+                                    $existing->update([ 'notes' => $notes ]);
+                                    continue;
+                                }
+
+                                CourseUser::updateOrCreate(
+                                    [ 'course_id' => $record->course_id, 'user_id' => $userId ],
+                                    [ 'date_completed' => $dateCompleted, 'result' => $result, 'notes' => $notes ],
+                                );
+                            }
+                        });
+
+                        Notification::make()
+                            ->title('Booking completed')
+                            ->body('Delegate results were saved to their courses.')
+                            ->success()
+                            ->send();
                     }),
                 Action::make('resend')
                     ->iconButton()

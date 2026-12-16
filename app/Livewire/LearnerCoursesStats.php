@@ -13,7 +13,9 @@ class LearnerCoursesStats extends StatsOverviewWidget
 
     protected function getStats(): array
     {
-        $courses = $this->record->courses;
+        // Failed attempts are not active qualifications
+        $courses = $this->record->courses
+            ->filter(fn ($course) => $course->pivot->result !== 'fail');
 
         $total = $courses->count();
 

@@ -12,6 +12,7 @@ class CourseUser extends Model
         'course_id',
         'user_id',
         'date_completed',
+        'result',
         'certificate_path',
         'notes',
     ];

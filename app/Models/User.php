@@ -70,7 +70,7 @@ class User extends Authenticatable implements HasName
     public function courses(): BelongsToMany
     {
         return $this->belongsToMany(Course::class)
-            ->withPivot([ 'date_completed', 'certificate_path', 'notes' ])
+            ->withPivot([ 'date_completed', 'result', 'certificate_path', 'notes' ])
             ->withTimestamps();
     }
 
