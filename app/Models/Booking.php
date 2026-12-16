@@ -78,7 +78,7 @@ class Booking extends Model
 
     public function delegates(): BelongsToMany
     {
-        return $this->belongsToMany(User::class, 'booking_user')->withTimestamps();
+        return $this->belongsToMany(User::class, 'booking_user')->withPivot('requires_card')->withTimestamps();
     }
 
 

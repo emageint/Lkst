@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\CourseAccreditingBody;
 use App\Mail\BookingConfirmationMail;
 use App\Models\Booking;
 use App\Models\User;
@@ -18,6 +19,7 @@ use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Wizard;
 use Filament\Schemas\Components\Wizard\Step;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -32,6 +34,7 @@ class PublicBookingForm extends Page
     public ?Booking $booking = null;
     protected string $view = 'filament.pages.public-booking-form';
     protected static ?string $title = '';
+    protected Width | string | null $maxContentWidth = Width::SevenExtraLarge;
 
     public static function shouldRegisterNavigation(): bool
     {
@@ -42,6 +45,7 @@ class PublicBookingForm extends Page
     public function mount(Request $request, Booking $booking): void
     {
         $this->booking = $booking;
+        $this->booking->loadMissing('course');
         if ($booking->delegates_submitted) {
             $this->redirect(route('thank-you'));
             return;
@@ -67,6 +71,7 @@ class PublicBookingForm extends Page
             'email' => '',
             'phone' => '',
             'registration_number' => '',
+            'requires_card' => false,
         ]);
 
         $formData = [
@@ -89,6 +94,11 @@ class PublicBookingForm extends Page
     public function form(Schema $schema): Schema
     {
         $maxDelegates = $this->booking?->max_delegates ?? 1;
+        $isOwnAccreditation = $this->booking?->course?->accrediting_body === CourseAccreditingBody::LKST;
+        $accreditingBody = $this->booking?->course?->accrediting_body;
+        $regNumberLabel = $accreditingBody instanceof CourseAccreditingBody
+            ? "{$accreditingBody->label()} Registration Number"
+            : 'Awarding Body Registration Number';
 
 
         $delegateFields = [];
@@ -97,7 +107,7 @@ class PublicBookingForm extends Page
             $required = $i === 0;
             $delegateFields[] = \Filament\Schemas\Components\Section::make("Delegate {$num}")
                 ->columns(5)
-                ->schema([
+                ->schema(array_filter([
                     TextInput::make("delegates.{$i}.first_name")
                         ->label('First Name')
                         ->required($required)
@@ -116,11 +126,26 @@ class PublicBookingForm extends Page
                         ->tel()
                         ->maxLength(255),
                     TextInput::make("delegates.{$i}.registration_number")
-                        ->label('Reg Number')
+                        ->label($regNumberLabel)
+                        ->helperText('Existing qualification/card registration number (not a vehicle registration).')
                         ->maxLength(255),
-                ]);
+                    $isOwnAccreditation ? Checkbox::make("delegates.{$i}.requires_card")
+                        ->label('I require a physical card for this delegate (£15 + VAT per person)')
+                        ->helperText('A digital certificate is included in the course cost. Tick this box only if a physical card is also required.')
+                        ->columnSpanFull() : null,
+                ]));
         }
 
+
+        $cardNoticeFields = [];
+        if ($isOwnAccreditation) {
+            $cardNoticeFields[] = Section::make('Certificates & Cards')
+                ->schema([
+                    Placeholder::make('card_notice')
+                        ->label('')
+                        ->content('A digital certificate is included in the course cost for every delegate. If a delegate also requires a physical card, please tick the box on their entry below — a fee of £15 + VAT per person applies.'),
+                ]);
+        }
 
         $locationFields = [];
         if (!$this->booking?->location_lkst_yard) {
@@ -166,7 +191,7 @@ class PublicBookingForm extends Page
                 Form::make([
                     Wizard::make([
                         Step::make('Your Details')
-                            ->schema(array_merge($locationFields, $delegateFields, [
+                            ->schema(array_merge($locationFields, $cardNoticeFields, $delegateFields, [
                                 Section::make('Purchase Order')
                                     ->columns(1)
                                     ->schema([
@@ -268,7 +293,9 @@ class PublicBookingForm extends Page
                 $user->assignRole('Learner');
             }
 
-            $this->booking->delegates()->syncWithoutDetaching([ $user->id ]);
+            $this->booking->delegates()->syncWithoutDetaching([
+                $user->id => [ 'requires_card' => (bool) ($delegateData['requires_card'] ?? false) ],
+            ]);
         }
 
         $bookingUpdate = [

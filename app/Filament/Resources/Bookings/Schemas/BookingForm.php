@@ -82,13 +82,14 @@ class BookingForm
                         TextInput::make('site_contact_name')
                             ->label('Site Contact Name')
                             ->maxLength(255)
-                            ->visible(fn(Get $get) => $get('booking_mode') === 'course' && !$get('location_lkst_yard'))
+                            ->visible(fn(Get $get) => $get('booking_mode') === 'course')
                             ->columnSpan(1),
 
                         TextInput::make('site_contact_number')
                             ->label('Site Contact Number')
                             ->maxLength(255)
-                            ->visible(fn(Get $get) => $get('booking_mode') === 'course' && !$get('location_lkst_yard'))
+                            ->tel()
+                            ->visible(fn(Get $get) => $get('booking_mode') === 'course')
                             ->columnSpan(1),
 
                         Section::make('')

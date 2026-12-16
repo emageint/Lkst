@@ -14,6 +14,7 @@ enum CourseAccreditingBody: string
     case EUSR = 'EUSR';
     case CABWI = 'CABWI';
     case SQA = 'SQA';
+    case SWQR = 'SWQR';
 
     public function label(): string
     {
@@ -33,6 +34,7 @@ enum CourseAccreditingBody: string
             self::EUSR->value => self::EUSR->label(),
             self::CABWI->value => self::CABWI->label(),
             self::SQA->value => self::SQA->label(),
+            self::SWQR->value => self::SWQR->label(),
         ];
     }
 }

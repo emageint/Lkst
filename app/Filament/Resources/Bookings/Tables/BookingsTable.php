@@ -69,9 +69,11 @@ class BookingsTable
 
                 TextColumn::make('site_contact_name')
                     ->label('Site Contact')
-                    ->getStateUsing(fn($record) => $record->location_lkst_yard
-                        ? '-'
-                        : trim(($record->site_contact_name ?? '') . ' ' . ($record->site_contact_number ? '(' . $record->site_contact_number . ')' : ''))
+                    ->getStateUsing(fn($record) => trim(($record->site_contact_name ?? '') . ' ' . ($record->site_contact_number ? '(' . $record->site_contact_number . ')' : '')))
+                    ->url(fn($record) => $record->site_contact_number
+                        ? 'tel:' . $record->site_contact_number
+                        : null,
+                        shouldOpenInNewTab: true,
                     )
                     ->searchable([ 'site_contact_name', 'site_contact_number' ])
                     ->wrap(),
@@ -81,12 +83,22 @@ class BookingsTable
                     ->formatStateUsing(fn($state, $record) => $state . ' / ' . ($record->max_delegates ?? '∞'))
                     ->sortable(),
 
+                TextColumn::make('cards_required_count')
+                    ->label('Cards Required')
+                    ->getStateUsing(fn($record) => $record->delegates()->wherePivot('requires_card', true)->count())
+                    ->badge()
+                    ->color(fn($state) => $state > 0 ? 'warning' : 'gray'),
 
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge(),
             ])
             ->filters([
+                SelectFilter::make('status')
+                    ->label('Status')
+                    ->options(BookingStatus::class)
+                    ->multiple(),
+
                 SelectFilter::make('booking_mode')
                     ->label('Mode')
                     ->options([

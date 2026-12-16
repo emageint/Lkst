@@ -8,6 +8,7 @@ use Filament\Actions\DetachAction;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
+use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Str;
@@ -54,6 +55,13 @@ class DelegatesRelationManager extends RelationManager
                     ->label('Reg Number')
                     ->sortable()
                     ->searchable(),
+                IconColumn::make('pivot.requires_card')
+                    ->label('Card Required')
+                    ->boolean()
+                    ->visible(function (DelegatesRelationManager $livewire) {
+                        $booking = $livewire->getOwnerRecord();
+                        return $booking->course?->accrediting_body === \App\Enums\CourseAccreditingBody::LKST;
+                    }),
             ])
             ->headerActions([
 
