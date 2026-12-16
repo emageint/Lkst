@@ -14,6 +14,7 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
@@ -116,12 +117,13 @@ class BookingsTable
                 Action::make('complete')
                     ->iconButton()
                     ->modalHeading('Complete Booking')
-                    ->modalDescription('Enter the reference number and mark each delegate as PASS or FAIL.')
+                    ->modalDescription('Select the completion date, enter the reference number and mark each delegate as PASS or FAIL.')
                     ->modalWidth('2xl')
                     ->label('Complete Booking')
                     ->icon('heroicon-o-check-circle')
                     ->visible(fn($record) => $record->status === BookingStatus::Confirmed)
                     ->fillForm(fn(Booking $record) => [
+                        'date_completed' => ($record->end ?? $record->start)?->toDateString(),
                         'ref_number' => $record->ref_number,
                         'delegates' => $record->delegates
                             ->sortBy('first_name')
@@ -134,6 +136,13 @@ class BookingsTable
                             ->all(),
                     ])
                     ->schema([
+                        DatePicker::make('date_completed')
+                            ->label('Date Completed')
+                            ->native(false)
+                            ->closeOnDateSelection()
+                            ->displayFormat('d/m/Y')
+                            ->required(),
+
                         TextInput::make('ref_number')
                             ->label('Ref Number')
                             ->required()
@@ -174,7 +183,7 @@ class BookingsTable
                             return;
                         }
 
-                        $dateCompleted = ($record->end ?? $record->start ?? Carbon::now())->toDateString();
+                        $dateCompleted = Carbon::parse($data['date_completed'])->toDateString();
                         $noteDate = Carbon::parse($dateCompleted)->format('d/m/Y');
                         $delegateIds = $record->delegates()->pluck('users.id')->map(fn($id) => (int) $id)->all();
 
