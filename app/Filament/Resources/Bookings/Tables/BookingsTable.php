@@ -141,6 +141,7 @@ class BookingsTable
                             ->native(false)
                             ->closeOnDateSelection()
                             ->displayFormat('d/m/Y')
+                            ->minDate(fn(Booking $record) => $record->start?->copy()->startOfDay())
                             ->required(),
 
                         TextInput::make('ref_number')
